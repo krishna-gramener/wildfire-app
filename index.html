@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Wildfire Mapping</title>
+    <meta charset="utf-8">
+
+    <!-- Leaflet -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <!-- Google + Earth Engine -->
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@google/earthengine/build/ee_api_js.js"></script>
+    
+    <!-- Fullscreen Control -->
+    <link href="https://cdn.jsdelivr.net/npm/leaflet.fullscreen@2.4.0/Control.FullScreen.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/leaflet.fullscreen@2.4.0/Control.FullScreen.js"></script>
+    
+    <!-- Leaflet Draw Plugin -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
+
+    <style>
+      body, html { margin: 0; padding: 0; height: 100%; }
+      #map-container {
+        height: 80%;
+        width: 100%;
+        position: relative;
+      }
+      #map { 
+        height: 100%; 
+        width: 100%; 
+        position: relative;
+      }
+      #comparison-container {
+        height: 100%;
+        width: 100%;
+        display: flex;
+        gap: 10px;
+      }
+      .comparison-map {
+        height: 100%;
+        width: 50%;
+        position: relative;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+      }
+      h1 {
+        text-align: center;
+        margin-top: 20px;
+        color: #333;
+      }
+      
+      /* Last Updated Info */
+      .last-updated-container {
+        text-align: right;
+        margin: 5px 20px 10px;
+        background-color: rgba(255, 255, 255, 0.8);
+        padding: 5px 10px;
+        border-radius: 4px;
+        box-shadow: 0 1px 5px rgba(0,0,0,0.2);
+        font-size: 12px;
+        font-family: Arial, sans-serif;
+        float: right;
+        clear: both;
+      }
+      
+      .last-updated-label {
+        font-weight: bold;
+        color: #333;
+      }
+      
+      .last-updated-date {
+        color: #555;
+      }
+      .legend-container {
+        position: absolute;
+        bottom: 20px;
+        right: 10px;
+        width: 300px;
+        padding: 10px;
+        background-color: white;
+        border-radius: 5px;
+        box-shadow: 0 1px 5px rgba(0,0,0,0.2);
+        z-index: 1000;
+        max-height: 300px;
+        overflow-y: auto;
+      }
+      .legend-container h3 {
+        margin-top: 0;
+        margin-bottom: 10px;
+        color: #333;
+        font-size: 16px;
+        font-weight: 600;
+        border-bottom: 2px solid #ecf0f1;
+        padding-bottom: 10px;
+      }
+      .legend-description {
+        margin-bottom: 10px;
+        color: #666;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .legend-items {
+        display: flex;
+        justify-content: center;
+      }
+      .legend-row {
+        display: flex;
+        justify-content: space-between;
+        width: 100%;
+        gap: 10px;
+      }
+      .legend-item {
+        display: flex;
+        align-items: center;
+        flex: 1;
+        white-space: nowrap;
+      }
+      .color-dot {
+        width: 10px;
+        height: 10px;
+        margin-right: 4px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+      .legend-label {
+        font-size: 11px;
+        color: #333;
+        white-space: nowrap;
+      }
+      .legend-item span {
+        font-weight: 500;
+        color: #34495e;
+      }
+      .legend-description {
+        text-align: center;
+        margin-bottom: 15px;
+        color: #7f8c8d;
+        font-size: 0.95em;
+        line-height: 1.5;
+        padding: 0 10px;
+      }
+      .legend-text {
+        display: flex;
+        flex-direction: column;
+      }
+      .legend-label {
+        font-weight: 600;
+        color: #2c3e50;
+        margin-bottom: 2px;
+      }
+      .legend-description-detail {
+        font-size: 0.8em;
+        color: #7f8c8d;
+      }
+      .active-legend-item {
+        background-color: rgba(52, 152, 219, 0.1);
+        box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.5);
+      }
+      
+      /* Compare button styles */
+      .button-container {
+        text-align: center;
+        margin: 10px 0;
+      }
+      .control-button {
+        background-color: #3498db;
+        color: white;
+        border: none;
+        padding: 8px 15px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+        transition: background-color 0.3s;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+      }
+      .control-button:hover {
+        background-color: #2980b9;
+      }
+      .control-button i {
+        margin-right: 5px;
+      }
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .legend-item {
+        animation: fadeIn 0.5s ease-out;
+        animation-fill-mode: both;
+      }
+      .legend-item:nth-child(1) { animation-delay: 0.1s; }
+      .legend-item:nth-child(2) { animation-delay: 0.2s; }
+      .legend-item:nth-child(3) { animation-delay: 0.3s; }
+      .legend-item:nth-child(4) { animation-delay: 0.4s; }
+      .legend-item:nth-child(5) { animation-delay: 0.5s; }
+    </style>
+  </head>
+  <body>
+    <h1>Wildfire Mapping</h1>
+    <div class="last-updated-container">
+      <span class="last-updated-label">Last Updated:</span>
+      <span class="last-updated-date" id="last-updated-date"></span>
+    </div>
+    <div class="button-container">
+      <button id="compare-button" class="control-button"><i class="fas fa-columns"></i> Compare Maps</button>
+    </div>
+    <div id="map-container">
+      <div id="map">
+        <div id="legend" class="legend-container">
+          <h3>Burn Severity Classification</h3>
+          <div class="legend-description">This legend shows the different levels of wildfire burn severity based on the differenced Normalized Burn Ratio (dNBR).</div>
+          <div class="legend-items"></div>
+        </div>
+      </div>
+      <div id="comparison-container" style="display: none;">
+        <div id="map-left" class="comparison-map"></div>
+        <div id="map-right" class="comparison-map"></div>
+      </div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
