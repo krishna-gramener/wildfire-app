@@ -1,3 +1,6 @@
+// Import utility functions
+import { createOpacitySlider, updateLastUpdatedDate, createDynamicLegend } from './utils.js';
+
 // Replace this with your own Client ID
 const CLIENT_ID = "1038234555082-e0ie48v2qi6tb8e04oetkdstjqkksdfq.apps.googleusercontent.com";
 
@@ -119,14 +122,19 @@ function authenticate(callback) {
           allLayers.urls[name] = tileLayer.urlFormat;
           
           if (addByDefault) eeLayer.addTo(map);
+          
+          // Create opacity slider for this layer
+          createOpacitySlider(name, eeLayer, maps, overlays, allLayers);
         });
       } catch (error) {
         console.error('Error creating layer:', name, error);
       }
     }
+    
+    // Function createOpacitySlider has been moved to utils.js
 
     // Add layers
-    addEeLayer(preNDVI.clip(aoi), {min:0,max:1,palette:['white','green']}, "NDVI Pre-fire", true);
+    addEeLayer(preNDVI.clip(aoi), {min:0,max:1,palette:['white','green']}, "NDVI Pre-fire");
     addEeLayer(postNDVI.clip(aoi), {min:0,max:1,palette:['white','green']}, "NDVI Post-fire");
     addEeLayer(preNBR.clip(aoi), {min:-1,max:1,palette:['brown','white','green']}, "NBR Pre-fire");
     addEeLayer(postNBR.clip(aoi), {min:-1,max:1,palette:['brown','white','green']}, "NBR Post-fire");
@@ -134,7 +142,7 @@ function authenticate(callback) {
     addEeLayer(burnSeverity.clip(aoi), {
       min:0, max:4,
       palette:['#00FF00','#FFFF00','#FFA500','#FF0000','#7a0000']
-    }, "Burn Severity");
+    }, "Burn Severity", true);
   
     // Initialize FeatureGroup to store editable layers
     var drawnItems = new L.FeatureGroup();
@@ -249,10 +257,21 @@ function authenticate(callback) {
     // Increase timeout to ensure all Earth Engine layers are loaded
     setTimeout(() => {
       console.log('Adding layer control with overlays:', Object.keys(overlays));
-      L.control.layers(basemaps, overlays).addTo(map);
+      const layerControl = L.control.layers(basemaps, overlays).addTo(map);
       
-      // Create burn severity legend
-      createBurnSeverityLegend();
+      // Add event listeners to update the legend when layers change
+      map.on('overlayadd', function(e) {
+        // Layer was added to the map, update the legend
+        updateLegendForActiveLayer();
+      });
+      
+      map.on('overlayremove', function(e) {
+        // Layer was removed from the map, update the legend
+        updateLegendForActiveLayer();
+      });
+      
+      // Initialize the legend with the default active layer (Burn Severity)
+      updateLegendForActiveLayer();
       
       // Set the last updated date
       updateLastUpdatedDate();
@@ -264,26 +283,7 @@ function authenticate(callback) {
       console.log('Available layers for comparison:', allLayers.urls ? Object.keys(allLayers.urls) : 'None');
     }, 5000);
     
-    // Function to update the last updated date
-    function updateLastUpdatedDate() {
-      // Get current date
-      const now = new Date();
-      
-      // Format the date as DD-MM-YYYY
-      const day = String(now.getDate()).padStart(2, '0');
-      const month = String(now.getMonth() + 1).padStart(2, '0'); // Months are 0-based
-      const year = now.getFullYear();
-      
-      // Format the time as HH:MM
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      
-      // Combine date and time
-      const formattedDate = `${day}-${month}-${year} ${hours}:${minutes}`;
-      
-      // Update the element
-      document.getElementById('last-updated-date').textContent = formattedDate;
-    }
+    // Function updateLastUpdatedDate has been moved to utils.js
     
     // Initialize comparison maps
     function initComparisonMaps() {
@@ -342,6 +342,17 @@ function authenticate(callback) {
       L.control.layers(allLayers.basemaps, leftOverlays).addTo(maps.left);
       L.control.layers(allLayers.basemaps, rightOverlays).addTo(maps.right);
       
+      // Add event listeners for comparison maps to update legends
+      maps.left.on('overlayadd', function(e) {
+        // Create a separate legend for the left map
+        createDynamicLegend(e.name, 'left');
+      });
+      
+      maps.right.on('overlayadd', function(e) {
+        // Create a separate legend for the right map
+        createDynamicLegend(e.name, 'right');
+      });
+      
       // Add default layers to comparison maps
       if (leftOverlays["NDVI Pre-fire"]) {
         leftOverlays["NDVI Pre-fire"].addTo(maps.left);
@@ -384,7 +395,11 @@ function authenticate(callback) {
         // Switch to comparison view
         mapContainer.style.display = 'none';
         comparisonContainer.style.display = 'flex';
-        this.innerHTML = '<i class="fas fa-map"></i> Single Map';
+        this.innerHTML = '<i class="fas fa-map"></i>';
+        
+        // Hide the main map legend
+        const mainLegend = document.querySelector('#map .legend-container');
+        if (mainLegend) mainLegend.style.display = 'none';
         
         // Initialize comparison maps if not already done
         if (!maps.left || !maps.right) {
@@ -393,17 +408,61 @@ function authenticate(callback) {
           // Update the view to match the main map
           maps.left.setView(map.getCenter(), map.getZoom());
           maps.right.setView(map.getCenter(), map.getZoom());
+          
+          // Update legends for comparison maps if the maps are initialized
+          if (maps.left && maps.right) {
+            // Check if we have overlay collections defined
+            const leftOverlaysExist = typeof leftOverlays !== 'undefined';
+            const rightOverlaysExist = typeof rightOverlays !== 'undefined';
+            
+            if (leftOverlaysExist) {
+              // Find active layers on left map
+              let leftActiveLayer = null;
+              for (const layerName in leftOverlays) {
+                if (maps.left.hasLayer(leftOverlays[layerName])) {
+                  leftActiveLayer = layerName;
+                  break;
+                }
+              }
+              
+              // Update left map legend
+              if (leftActiveLayer) createDynamicLegend(leftActiveLayer, 'left');
+            }
+            
+            if (rightOverlaysExist) {
+              // Find active layers on right map
+              let rightActiveLayer = null;
+              for (const layerName in rightOverlays) {
+                if (maps.right.hasLayer(rightOverlays[layerName])) {
+                  rightActiveLayer = layerName;
+                  break;
+                }
+              }
+              
+              // Update right map legend
+              if (rightActiveLayer) createDynamicLegend(rightActiveLayer, 'right');
+            }
+          }
         }
       } else {
         // Switch back to single map view
         mapContainer.style.display = 'block';
         comparisonContainer.style.display = 'none';
-        this.innerHTML = '<i class="fas fa-columns"></i> Compare Maps';
+        this.innerHTML = '<i class="fas fa-columns"></i>';
         
         // Update the main map view to match the comparison maps
         if (maps.left) {
           map.setView(maps.left.getCenter(), maps.left.getZoom());
         }
+        
+        // Hide comparison legends if they exist
+        const leftLegend = document.querySelector('#map-left .comparison-legend');
+        const rightLegend = document.querySelector('#map-right .comparison-legend');
+        if (leftLegend) leftLegend.style.display = 'none';
+        if (rightLegend) rightLegend.style.display = 'none';
+        
+        // Update the main map legend based on active layers
+        updateLegendForActiveLayer();
       }
       
       // Invalidate size to ensure proper rendering after display changes
@@ -414,42 +473,33 @@ function authenticate(callback) {
       }, 100);
     });
     
-    // Function to create the burn severity legend
-    function createBurnSeverityLegend() {
-      const legendItems = [
-        { color: '#00FF00', label: 'Unburned' },
-        { color: '#FFFF00', label: 'Low' },
-        { color: '#FFA500', label: 'Mod-Low' },
-        { color: '#FF0000', label: 'Mod-High' },
-        { color: '#7a0000', label: 'High' }
+    // Function createDynamicLegend has been moved to utils.js
+    
+    // Function to update the legend when layers change
+    function updateLegendForActiveLayer() {
+      // Check which layer is active
+      let activeLayerName = null;
+      
+      // Priority order for layers (if multiple are active)
+      const layerPriority = [
+        'Burn Severity',
+        'dNBR',
+        'NBR Post-fire',
+        'NBR Pre-fire',
+        'NDVI Post-fire',
+        'NDVI Pre-fire'
       ];
       
-      const legendContainer = document.querySelector('.legend-items');
-      legendContainer.innerHTML = ''; // Clear any existing content
+      // Find the highest priority active layer
+      for (const layerName of layerPriority) {
+        if (overlays[layerName] && map.hasLayer(overlays[layerName])) {
+          activeLayerName = layerName;
+          break;
+        }
+      }
       
-      // Create a single row for all legend items
-      const legendRow = document.createElement('div');
-      legendRow.className = 'legend-row';
-      
-      legendItems.forEach(item => {
-        const legendItem = document.createElement('div');
-        legendItem.className = 'legend-item';
-        
-        const colorDot = document.createElement('div');
-        colorDot.className = 'color-dot';
-        colorDot.style.backgroundColor = item.color;
-        
-        const label = document.createElement('span');
-        label.className = 'legend-label';
-        label.textContent = item.label;
-        
-        legendItem.appendChild(colorDot);
-        legendItem.appendChild(label);
-        
-        legendRow.appendChild(legendItem);
-      });
-      
-      legendContainer.appendChild(legendRow);
+      // Update the legend based on the active layer
+      createDynamicLegend(activeLayerName);
     }
   }
   
