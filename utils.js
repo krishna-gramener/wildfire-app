@@ -14,19 +14,17 @@ export function createDynamicLegend(layerName, mapType = 'main') {
       { color: '#7a0000', label: 'High' }
     ],
     'NDVI Pre-fire': [
+      { color: '#8b0000', label: '-1.0' },
+      { color: '#d76c6c', label: '-0.5' },
       { color: '#ffffff', label: '0.0' },
-      { color: '#ccffcc', label: '0.2' },
-      { color: '#99ff99', label: '0.4' },
-      { color: '#66ff66', label: '0.6' },
-      { color: '#00cc00', label: '0.8' },
+      { color: '#ccffcc', label: '0.5' },
       { color: '#006600', label: '1.0' }
     ],
     'NDVI Post-fire': [
+      { color: '#8b0000', label: '-1.0' },
+      { color: '#d76c6c', label: '-0.5' },
       { color: '#ffffff', label: '0.0' },
-      { color: '#ccffcc', label: '0.2' },
-      { color: '#99ff99', label: '0.4' },
-      { color: '#66ff66', label: '0.6' },
-      { color: '#00cc00', label: '0.8' },
+      { color: '#ccffcc', label: '0.5' },
       { color: '#006600', label: '1.0' }
     ],
     'NBR Pre-fire': [
@@ -44,11 +42,11 @@ export function createDynamicLegend(layerName, mapType = 'main') {
       { color: '#006400', label: '1.0' }
     ],
     'dNBR': [
-      { color: '#ffffff', label: '-1.0' },
-      { color: '#ffcccc', label: '-0.5' },
-      { color: '#ff9999', label: '0.0' },
-      { color: '#ff6666', label: '0.5' },
-      { color: '#ff0000', label: '1.0' }
+      { color: '#0000ff', label: '-2.0' },
+      { color: '#80ccff', label: '-1.0' },
+      { color: '#ffffff', label: '0.0' },
+      { color: '#ffcccc', label: '1.0' },
+      { color: '#ff0000', label: '2.0' }
     ]
   };
   

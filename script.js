@@ -1,25 +1,9 @@
 // Import utility functions
 import { createOpacitySlider, updateLastUpdatedDate, createDynamicLegend } from './utils.js';
-
+import { authenticate } from './auth.js';
 // Replace this with your own Client ID
-const CLIENT_ID = "1038234555082-e0ie48v2qi6tb8e04oetkdstjqkksdfq.apps.googleusercontent.com";
 
-function authenticate(callback) {
-    ee.data.authenticateViaOauth(
-      CLIENT_ID,
-      () => {
-        console.log("Auth successful");
-        ee.initialize(null, null, callback, (err) => {
-          console.error("EE init error", err);
-        });
-      },
-      (err) => console.error("Auth error", err),
-      null,
-      () => console.log("OAuth flow started")
-    );
-  }
-  
-  function initMap() {
+function initMap() {
     // Define AOI
     var aoi = ee.FeatureCollection("projects/lucid-inquiry-460511-i7/assets/Wildfire_bunguran_natuna");
     
@@ -32,10 +16,10 @@ function authenticate(callback) {
     var allLayers = {};
   
     // Dates
-    var preStart = '2022-11-01';
-    var preEnd   = '2022-11-30';
-    var postStart = '2023-01-25';
-    var postEnd   = '2023-02-10';
+    var preStart = '2022-06-01';
+    var preEnd   = '2022-06-30';
+    var postStart = '2023-12-01';
+    var postEnd   = '2023-12-31';
   
     // Cloud mask
     function maskS2clouds(image) {
@@ -48,11 +32,11 @@ function authenticate(callback) {
     }
   
     // Sentinel collections
-    var preImage = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+    var preImage = ee.ImageCollection('COPERNICUS/S2_SR')
         .filterBounds(aoi).filterDate(preStart, preEnd).map(maskS2clouds).median();
-    var postImage = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+    var postImage = ee.ImageCollection('COPERNICUS/S2_SR')
         .filterBounds(aoi).filterDate(postStart, postEnd).map(maskS2clouds).median();
-  
+
     // Indices
     var preNDVI = preImage.normalizedDifference(['B8','B4']).rename('NDVI_pre');
     var postNDVI = postImage.normalizedDifference(['B8','B4']).rename('NDVI_post');
@@ -307,14 +291,26 @@ function authenticate(callback) {
         }
       }).setView(map.getCenter(), map.getZoom());
       
-      // Add satellite layer to both maps by default
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
-      }).addTo(maps.left);
+      // Create basemap layers for comparison maps
+      const leftBasemaps = {};
+      const rightBasemaps = {};
       
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
-      }).addTo(maps.right);
+      // Create identical basemap options for both comparison maps
+      Object.keys(allLayers.basemaps).forEach(basemapName => {
+        // For left map
+        leftBasemaps[basemapName] = L.tileLayer(allLayers.basemaps[basemapName]._url, {
+          attribution: allLayers.basemaps[basemapName].options.attribution
+        });
+        
+        // For right map
+        rightBasemaps[basemapName] = L.tileLayer(allLayers.basemaps[basemapName]._url, {
+          attribution: allLayers.basemaps[basemapName].options.attribution
+        });
+      });
+      
+      // Add default satellite layer to both maps
+      leftBasemaps["Satellite"].addTo(maps.left);
+      rightBasemaps["Satellite"].addTo(maps.right);
       
       // Add layer controls to both maps
       const leftOverlays = {};
@@ -339,8 +335,8 @@ function authenticate(callback) {
       }
       
       // Add layer controls
-      L.control.layers(allLayers.basemaps, leftOverlays).addTo(maps.left);
-      L.control.layers(allLayers.basemaps, rightOverlays).addTo(maps.right);
+      L.control.layers(leftBasemaps, leftOverlays).addTo(maps.left);
+      L.control.layers(rightBasemaps, rightOverlays).addTo(maps.right);
       
       // Add event listeners for comparison maps to update legends
       maps.left.on('overlayadd', function(e) {
