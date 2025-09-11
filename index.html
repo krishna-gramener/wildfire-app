@@ -22,6 +22,10 @@
     
     <!-- Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
+    
+    <!-- Leaflet Coordinates Plugin -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.coordinates@0.1.5/dist/Leaflet.Coordinates-0.1.5.css" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet.coordinates@0.1.5/dist/Leaflet.Coordinates-0.1.5.min.js"></script>
 
     <link rel="icon" href="https://raw.githubusercontent.com/gramener/assets/main/straive-favicon.svg">
 
@@ -32,7 +36,7 @@
       body, html { margin: 0; padding: 0; height: 100%; }
       #map-container {
         height: 80%;
-        width: 80%;
+        width: 100%;
         position: relative;
         margin: auto;
       }
@@ -334,6 +338,23 @@
         max-width: 300px;
         text-align: left;
       }
+
+      .leaflet-control-coordinates{
+        color: black;
+        font-size: 12px;
+      }
+      
+      .fire-marker {
+        font-size: 20px;
+        text-align: center;
+        line-height: 25px;
+        text-shadow: 0 0 3px white;
+      }
+      
+      .control-button.active {
+        background-color: #ffcc80;
+        box-shadow: inset 0 0 5px rgba(0,0,0,0.3);
+      }
     </style>
   </head>
   <body>
@@ -345,6 +366,7 @@
           aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
           <span class="navbar-toggler-icon"></span>
         </button>
+        <h4 class="nav-item navbar-text mx-auto text-white fw-bold">Wildfire</h4>
         <div class="collapse navbar-collapse" id="navbarSupportedContent">
           <div class="d-flex ms-auto align-items-center">
             <!-- Info Button with Bootstrap Tooltip -->
@@ -378,13 +400,14 @@
     </nav>
 
 
-    <h1>Wildfire</h1>
     <div class="last-updated-container">
       <span class="last-updated-label">Last Updated:</span>
       <span class="last-updated-date" id="last-updated-date"></span>
     </div>
     <div class="button-container" style="text-align: left; margin-bottom: 5px; margin-left:160px;">
-      <button id="compare-button" class="control-button" style="padding: 5px 10px;"><i class="fas fa-columns"></i></button>
+      <button id="compare-button" class="control-button" style="padding: 5px 10px;" title="Toggle Comparison Mode"><i class="fas fa-columns"></i></button>
+      <button id="fullscreen-compare-button" class="control-button" style="padding: 5px 10px;" title="Open Comparison in Fullscreen"><i class="fas fa-expand"></i></button>
+      <button id="fire-markers-toggle" class="control-button" style="padding: 5px 10px;" title="Toggle Fire Markers"><i class="fas fa-fire"></i></button>
     </div>
     <!-- Sidebar Toggle Button -->
     <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()">
@@ -394,20 +417,20 @@
     <!-- Sidebar -->
     <div id="sidebar">
       <div class="sidebar-content">
-        <div class="sidebar-item">
+        <!-- <div class="sidebar-item">
           <h3>NBR (Normalized Burn Ratio)</h3>
           <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nullam in dui mauris. Vivamus hendrerit arcu sed erat molestie vehicula. Sed auctor neque eu tellus rhoncus ut eleifend nibh porttitor.</p>
-        </div>
+        </div> -->
         
         <div class="sidebar-item">
           <h3>NDVI (Normalized Difference Vegetation Index)</h3>
-          <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nullam in dui mauris. Vivamus hendrerit arcu sed erat molestie vehicula. Sed auctor neque eu tellus rhoncus ut eleifend nibh porttitor.</p>
+          <p>This vegetation index is used to monitor the condition of vegetation or vegetation health. In this tool, NDVI serves as an indicator of vegetation greenness and is considered a proxy for green cover.</p>
         </div>
         
-        <div class="sidebar-item">
+        <!-- <div class="sidebar-item">
           <h3>dNBR (differenced Normalized Burn Ratio)</h3>
           <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nullam in dui mauris. Vivamus hendrerit arcu sed erat molestie vehicula. Sed auctor neque eu tellus rhoncus ut eleifend nibh porttitor.</p>
-        </div>
+        </div> -->
         
         <div class="sidebar-item">
           <h3>Burn Severity</h3>

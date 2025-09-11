@@ -16,26 +16,37 @@ function initMap() {
     var allLayers = {};
   
     // Dates
-    var preStart = '2022-06-01';
-    var preEnd   = '2022-06-30';
+    var preStart  = '2023-05-01';
+    var preEnd    = '2023-07-30';
     var postStart = '2023-12-01';
-    var postEnd   = '2023-12-31';
+    var postEnd   = '2024-03-31';
   
-    // Cloud mask
-    function maskS2clouds(image) {
-      var qa = image.select('QA60');
-      var cloudBitMask = 1 << 10;
-      var cirrusBitMask = 1 << 11;
-      var mask = qa.bitwiseAnd(cloudBitMask).eq(0).and(
-                 qa.bitwiseAnd(cirrusBitMask).eq(0));
+    // SCL-based mask function
+    function maskS2SCL(image) {
+      var scl = image.select('SCL');
+      
+      // Valid land: vegetation(4), bare soil(5), urban(6)
+      var valid = scl.eq(4).or(scl.eq(5)).or(scl.eq(6));
+      
+      // Exclude water (1,2), shadow(3), clouds(7–9), snow(10,11)
+      var mask = valid
+        .and(scl.neq(1))
+        .and(scl.neq(2))
+        .and(scl.neq(3))
+        .and(scl.neq(7))
+        .and(scl.neq(8))
+        .and(scl.neq(9))
+        .and(scl.neq(10))
+        .and(scl.neq(11));
+      
       return image.updateMask(mask).divide(10000);
     }
   
     // Sentinel collections
-    var preImage = ee.ImageCollection('COPERNICUS/S2_SR')
-        .filterBounds(aoi).filterDate(preStart, preEnd).map(maskS2clouds).median();
-    var postImage = ee.ImageCollection('COPERNICUS/S2_SR')
-        .filterBounds(aoi).filterDate(postStart, postEnd).map(maskS2clouds).median();
+    var preImage = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+        .filterBounds(aoi).filterDate(preStart, preEnd).map(maskS2SCL).median();
+    var postImage = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+        .filterBounds(aoi).filterDate(postStart, postEnd).map(maskS2SCL).median();
 
     // Indices
     var preNDVI = preImage.normalizedDifference(['B8','B4']).rename('NDVI_pre');
@@ -45,12 +56,20 @@ function initMap() {
     var dNBR = preNBR.subtract(postNBR).rename('dNBR');
   
     var burnSeverity = dNBR.expression(
-      "(b('dNBR') < 0.1) ? 0" +
-      ": (b('dNBR') < 0.27) ? 1" +
-      ": (b('dNBR') < 0.44) ? 2" +
-      ": (b('dNBR') < 0.66) ? 3" +
-      ": 4"
+      "(b('dNBR') <= 0.1) ? 0" +   
+      ": (b('dNBR') > 0.1 && b('dNBR') <= 0.27) ? 1" + 
+      ": (b('dNBR') > 0.27 && b('dNBR') <= 0.44) ? 2" + 
+      ": (b('dNBR') > 0.44) ? 3" +                     
+      ": 0"
     ).rename('BurnClass');
+    
+    // Land mask (remove ocean)
+    var worldcover = ee.ImageCollection("ESA/WorldCover/v100").first();
+    var landMask = worldcover.neq(80); // 80 = water
+    burnSeverity = burnSeverity.updateMask(landMask);
+    preNDVI = preNDVI.updateMask(landMask);
+    postNDVI = postNDVI.updateMask(landMask);
+    dNBR = dNBR.updateMask(landMask);
   
     // Init Leaflet
     var map = L.map('map', {
@@ -64,6 +83,20 @@ function initMap() {
     
     // Store the main map reference
     maps.main = map;
+    
+    // Add coordinate display control to main map
+    L.control.coordinates({
+      position: "bottomleft",
+      decimals: 5,
+      decimalSeperator: ".",
+      labelTemplateLat: "Lat: {y}",
+      labelTemplateLng: "Lng: {x}",
+      enableUserInput: false,
+      useDMS: false,
+      useLatLngOrder: true,
+      markerType: L.marker,
+      markerProps: {}
+    }).addTo(map);
 
     
     // Basemaps
@@ -120,12 +153,12 @@ function initMap() {
     // Add layers
     addEeLayer(preNDVI.clip(aoi), {min:0,max:1,palette:['white','green']}, "NDVI Pre-fire");
     addEeLayer(postNDVI.clip(aoi), {min:0,max:1,palette:['white','green']}, "NDVI Post-fire");
-    addEeLayer(preNBR.clip(aoi), {min:-1,max:1,palette:['brown','white','green']}, "NBR Pre-fire");
-    addEeLayer(postNBR.clip(aoi), {min:-1,max:1,palette:['brown','white','green']}, "NBR Post-fire");
-    addEeLayer(dNBR.clip(aoi), {min:-1,max:1,palette:['white','red']}, "dNBR");
+    // addEeLayer(preNBR.clip(aoi), {min:-1,max:1,palette:['brown','white','green']}, "NBR Pre-fire");
+    // addEeLayer(postNBR.clip(aoi), {min:-1,max:1,palette:['brown','white','green']}, "NBR Post-fire");
+    // addEeLayer(dNBR.clip(aoi), {min:-1,max:1,palette:['white','red']}, "dNBR");
     addEeLayer(burnSeverity.clip(aoi), {
-      min:0, max:4,
-      palette:['#00FF00','#FFFF00','#FFA500','#FF0000','#7a0000']
+      min:0, max:3,
+      palette:['#ffffff','#fff5ba','#ff8c00','#ff0000']
     }, "Burn Severity", true);
   
     // Initialize FeatureGroup to store editable layers
@@ -237,6 +270,64 @@ function initMap() {
       console.log('Layers deleted:', layers);
     });
     
+    // Fire marker coordinates
+    const fireLocations = [
+      [4.00374, 108.04333],
+      [3.80271, 108.31708],
+      [3.87688, 108.10736],
+      [4.05394, 108.21868]
+    ];
+    
+    // Create a feature group for fire markers
+    const fireMarkers = L.featureGroup();
+    
+    // Create custom fire icon
+    const fireIcon = L.divIcon({
+      html: '🔥',
+      className: 'fire-marker',
+      iconSize: [25, 25],
+      iconAnchor: [12, 12]
+    });
+    
+    // Add fire markers to the map
+    fireLocations.forEach(location => {
+      L.marker(location, { icon: fireIcon }).addTo(fireMarkers);
+    });
+    
+    // Fire markers toggle button
+    let fireMarkersVisible = false;
+    const fireMarkersLeft = L.featureGroup();
+    const fireMarkersRight = L.featureGroup();
+    
+    // Add fire markers to comparison maps
+    fireLocations.forEach(location => {
+      L.marker(location, { icon: fireIcon }).addTo(fireMarkersLeft);
+      L.marker(location, { icon: fireIcon }).addTo(fireMarkersRight);
+    });
+    
+    document.getElementById('fire-markers-toggle').addEventListener('click', function() {
+      if (fireMarkersVisible) {
+        // Remove from main map
+        map.removeLayer(fireMarkers);
+        
+        // Remove from comparison maps if they exist
+        if (maps.left) maps.left.removeLayer(fireMarkersLeft);
+        if (maps.right) maps.right.removeLayer(fireMarkersRight);
+        
+        this.classList.remove('active');
+      } else {
+        // Add to main map
+        fireMarkers.addTo(map);
+        
+        // Add to comparison maps if they exist
+        if (maps.left) fireMarkersLeft.addTo(maps.left);
+        if (maps.right) fireMarkersRight.addTo(maps.right);
+        
+        this.classList.add('active');
+      }
+      fireMarkersVisible = !fireMarkersVisible;
+    });
+    
     // Layer control
     // Increase timeout to ensure all Earth Engine layers are loaded
     setTimeout(() => {
@@ -281,6 +372,20 @@ function initMap() {
         }
       }).setView(map.getCenter(), map.getZoom());
       
+      // Add coordinate display to left map
+      L.control.coordinates({
+        position: "bottomleft",
+        decimals: 5,
+        decimalSeperator: ".",
+        labelTemplateLat: "Lat: {y}",
+        labelTemplateLng: "Lng: {x}",
+        enableUserInput: false,
+        useDMS: false,
+        useLatLngOrder: true,
+        markerType: L.marker,
+        markerProps: {}
+      }).addTo(maps.left);
+      
       // Create right map
       maps.right = L.map('map-right', {
         fullscreenControl: true,
@@ -290,6 +395,20 @@ function initMap() {
           titleCancel: 'Exit Fullscreen'
         }
       }).setView(map.getCenter(), map.getZoom());
+      
+      // Add coordinate display to right map
+      L.control.coordinates({
+        position: "bottomleft",
+        decimals: 5,
+        decimalSeperator: ".",
+        labelTemplateLat: "Lat: {y}",
+        labelTemplateLng: "Lng: {x}",
+        enableUserInput: false,
+        useDMS: false,
+        useLatLngOrder: true,
+        markerType: L.marker,
+        markerProps: {}
+      }).addTo(maps.right);
       
       // Create basemap layers for comparison maps
       const leftBasemaps = {};
@@ -376,6 +495,10 @@ function initMap() {
       });
     }
     
+    // Hide fullscreen comparison button initially
+    const fullscreenCompareButton = document.getElementById('fullscreen-compare-button');
+    fullscreenCompareButton.style.display = 'none';
+    
     // Setup comparison button
     document.getElementById('compare-button').addEventListener('click', function() {
       const mapContainer = document.getElementById('map');
@@ -392,6 +515,9 @@ function initMap() {
         mapContainer.style.display = 'none';
         comparisonContainer.style.display = 'flex';
         this.innerHTML = '<i class="fas fa-map"></i>';
+        
+        // Show fullscreen comparison button in comparison mode
+        fullscreenCompareButton.style.display = 'inline-block';
         
         // Hide the main map legend
         const mainLegend = document.querySelector('#map .legend-container');
@@ -446,6 +572,9 @@ function initMap() {
         comparisonContainer.style.display = 'none';
         this.innerHTML = '<i class="fas fa-columns"></i>';
         
+        // Hide fullscreen comparison button in single map mode
+        fullscreenCompareButton.style.display = 'none';
+        
         // Update the main map view to match the comparison maps
         if (maps.left) {
           map.setView(maps.left.getCenter(), maps.left.getZoom());
@@ -471,6 +600,114 @@ function initMap() {
     
     // Function createDynamicLegend has been moved to utils.js
     
+    // Setup fullscreen comparison button
+    document.getElementById('fullscreen-compare-button').addEventListener('click', function() {
+      const mapContainer = document.getElementById('map');
+      const comparisonContainer = document.getElementById('comparison-container');
+      
+      // Check if Earth Engine layers are ready
+      if (!allLayers.urls || Object.keys(allLayers.urls).length === 0) {
+        alert("Please wait for all layers to load before comparing maps.");
+        return;
+      }
+      
+      // Switch to comparison view
+      mapContainer.style.display = 'none';
+      comparisonContainer.style.display = 'flex';
+      document.getElementById('compare-button').innerHTML = '<i class="fas fa-map"></i>';
+      
+      // Hide the main map legend
+      const mainLegend = document.querySelector('#map .legend-container');
+      if (mainLegend) mainLegend.style.display = 'none';
+      
+      // Initialize comparison maps if not already done
+      if (!maps.left || !maps.right) {
+        initComparisonMaps();
+      } else {
+        // Update the view to match the main map
+        maps.left.setView(map.getCenter(), map.getZoom());
+        maps.right.setView(map.getCenter(), map.getZoom());
+        
+        // Update legends for comparison maps
+        if (maps.left && maps.right) {
+          // Find active layers and update legends
+          updateComparisonLegends();
+        }
+      }
+      
+      // Request fullscreen for the comparison container
+      if (comparisonContainer.requestFullscreen) {
+        comparisonContainer.requestFullscreen();
+      } else if (comparisonContainer.webkitRequestFullscreen) { /* Safari */
+        comparisonContainer.webkitRequestFullscreen();
+      } else if (comparisonContainer.msRequestFullscreen) { /* IE11 */
+        comparisonContainer.msRequestFullscreen();
+      }
+      
+      // Add event listener for fullscreen change
+      document.addEventListener('fullscreenchange', handleFullscreenChange);
+      document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+      document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+      document.addEventListener('MSFullscreenChange', handleFullscreenChange);
+    });
+    
+    // Handle fullscreen change
+    function handleFullscreenChange() {
+      const comparisonContainer = document.getElementById('comparison-container');
+      
+      // Check if we're still in fullscreen mode
+      if (!document.fullscreenElement && 
+          !document.webkitFullscreenElement && 
+          !document.mozFullScreenElement && 
+          !document.msFullscreenElement) {
+        
+        // Resize maps when exiting fullscreen
+        if (maps.left) maps.left.invalidateSize();
+        if (maps.right) maps.right.invalidateSize();
+      } else {
+        // Resize maps when entering fullscreen
+        setTimeout(function() {
+          if (maps.left) maps.left.invalidateSize();
+          if (maps.right) maps.right.invalidateSize();
+        }, 100);
+      }
+    }
+    
+    // Helper function to update comparison legends
+    function updateComparisonLegends() {
+      // Check if we have overlay collections defined
+      const leftOverlaysExist = typeof leftOverlays !== 'undefined';
+      const rightOverlaysExist = typeof rightOverlays !== 'undefined';
+      
+      if (leftOverlaysExist) {
+        // Find active layers on left map
+        let leftActiveLayer = null;
+        for (const layerName in leftOverlays) {
+          if (maps.left.hasLayer(leftOverlays[layerName])) {
+            leftActiveLayer = layerName;
+            break;
+          }
+        }
+        
+        // Update left map legend
+        if (leftActiveLayer) createDynamicLegend(leftActiveLayer, 'left');
+      }
+      
+      if (rightOverlaysExist) {
+        // Find active layers on right map
+        let rightActiveLayer = null;
+        for (const layerName in rightOverlays) {
+          if (maps.right.hasLayer(rightOverlays[layerName])) {
+            rightActiveLayer = layerName;
+            break;
+          }
+        }
+        
+        // Update right map legend
+        if (rightActiveLayer) createDynamicLegend(rightActiveLayer, 'right');
+      }
+    }
+    
     // Function to update the legend when layers change
     function updateLegendForActiveLayer() {
       // Check which layer is active
@@ -479,7 +716,7 @@ function initMap() {
       // Priority order for layers (if multiple are active)
       const layerPriority = [
         'Burn Severity',
-        'dNBR',
+        // 'dNBR',
         'NBR Post-fire',
         'NBR Pre-fire',
         'NDVI Post-fire',
