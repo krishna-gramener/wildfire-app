@@ -1,5 +1,5 @@
 // Import utility functions
-import { createOpacitySlider, updateLastUpdatedDate, createDynamicLegend } from './utils.js';
+import { createOpacitySlider, updateLastUpdatedDate, createDynamicLegend, OpacityControl } from './utils.js';
 import { authenticate } from './auth.js';
 // Replace this with your own Client ID
 
@@ -97,6 +97,8 @@ function initMap() {
       markerType: L.marker,
       markerProps: {}
     }).addTo(map);
+    
+    // We'll add the opacity control after layers are added to the map
 
     
     // Basemaps
@@ -334,16 +336,44 @@ function initMap() {
       console.log('Adding layer control with overlays:', Object.keys(overlays));
       const layerControl = L.control.layers(basemaps, overlays).addTo(map);
       
-      // Add event listeners to update the legend when layers change
+      // Add event listeners to update the legend and opacity controls when layers change
       map.on('overlayadd', function(e) {
         // Layer was added to the map, update the legend
         updateLegendForActiveLayer();
+        
+        // Update opacity control
+        if (map.opacityControl) {
+          console.log('Layer added, updating opacity sliders:', e.name);
+          map.opacityControl.updateSliders();
+        }
       });
       
       map.on('overlayremove', function(e) {
         // Layer was removed from the map, update the legend
         updateLegendForActiveLayer();
+        
+        // Update opacity control
+        if (map.opacityControl) {
+          console.log('Layer removed, updating opacity sliders:', e.name);
+          map.opacityControl.updateSliders();
+        }
       });
+      
+      // Add opacity control to main map after layers are added
+      map.opacityControl = new OpacityControl({
+        position: 'topright',
+        maps: maps,
+        overlays: overlays,
+        allLayers: allLayers
+      }).addTo(map);
+      
+      console.log('Added opacity control to main map after layers');
+      
+      // Force update of opacity sliders
+      if (map.opacityControl) {
+        console.log('Forcing update of opacity sliders after initialization');
+        map.opacityControl.updateSliders();
+      }
       
       // Initialize the legend with the default active layer (Burn Severity)
       updateLegendForActiveLayer();
@@ -457,15 +487,54 @@ function initMap() {
       L.control.layers(leftBasemaps, leftOverlays).addTo(maps.left);
       L.control.layers(rightBasemaps, rightOverlays).addTo(maps.right);
       
-      // Add event listeners for comparison maps to update legends
+      // Add opacity controls to both maps
+      maps.left.opacityControl = new OpacityControl({
+        position: 'topright',
+        maps: maps,
+        overlays: leftOverlays,
+        allLayers: allLayers
+      }).addTo(maps.left);
+      
+      maps.right.opacityControl = new OpacityControl({
+        position: 'topright',
+        maps: maps,
+        overlays: rightOverlays,
+        allLayers: allLayers
+      }).addTo(maps.right);
+      
+      // Add event listeners for comparison maps to update legends and opacity controls
       maps.left.on('overlayadd', function(e) {
         // Create a separate legend for the left map
         createDynamicLegend(e.name, 'left');
+        
+        // Update opacity control
+        if (maps.left.opacityControl) {
+          maps.left.opacityControl.updateSliders();
+        }
+      });
+      
+      maps.left.on('overlayremove', function(e) {
+        // Update opacity control
+        if (maps.left.opacityControl) {
+          maps.left.opacityControl.updateSliders();
+        }
       });
       
       maps.right.on('overlayadd', function(e) {
         // Create a separate legend for the right map
         createDynamicLegend(e.name, 'right');
+        
+        // Update opacity control
+        if (maps.right.opacityControl) {
+          maps.right.opacityControl.updateSliders();
+        }
+      });
+      
+      maps.right.on('overlayremove', function(e) {
+        // Update opacity control
+        if (maps.right.opacityControl) {
+          maps.right.opacityControl.updateSliders();
+        }
       });
       
       // Add default layers to comparison maps

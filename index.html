@@ -72,7 +72,7 @@
       
       .sidebar-toggle {
         position: fixed;
-        top: 70px;
+        top: 40px;
         right: 0;
         background-color: rgba(52, 152, 219, 0.9);
         color: white;
@@ -305,6 +305,7 @@
         padding: 10px;
         background-color: var(--bs-body-bg, rgba(255, 255, 255, 0.9));
         border-radius: 5px;
+        color: black;
       }
       
       .opacity-sliders {
@@ -355,6 +356,71 @@
         background-color: #ffcc80;
         box-shadow: inset 0 0 5px rgba(0,0,0,0.3);
       }
+      
+      /* Opacity Control Styling */
+      .leaflet-control-opacity {
+        clear: both;
+      }
+      
+      .leaflet-control-opacity-toggle {
+        background-color: white;
+        width: 36px;
+        height: 36px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        border-radius: 4px;
+        box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+        cursor: pointer;
+        text-decoration: none;
+      }
+      
+      .opacity-toggle-icon {
+        font-size: 18px;
+      }
+      
+      .leaflet-control-opacity-content {
+        background-color: white;
+        border-radius: 4px;
+        box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+        padding: 8px;
+        max-width: 250px;
+        margin-top: 5px;
+        color: black;
+      }
+      
+      .leaflet-control-opacity h6 {
+        margin: 0 0 8px 0;
+        font-weight: bold;
+        border-bottom: 1px solid #eee;
+        padding-bottom: 5px;
+      }
+      
+      .opacity-slider-item {
+        margin-bottom: 10px;
+      }
+      
+      .opacity-label {
+        font-size: 12px;
+        margin-bottom: 3px;
+        font-weight: 500;
+      }
+      
+      .opacity-slider {
+        width: 100%;
+        height: 6px;
+      }
+      
+      .opacity-value {
+        background-color: #0d6efd;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 11px;
+        min-width: 40px;
+        text-align: center;
+        margin-left: 5px;
+      }
     </style>
   </head>
   <body>
@@ -366,7 +432,9 @@
           aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
           <span class="navbar-toggler-icon"></span>
         </button>
-        <h4 class="nav-item navbar-text mx-auto text-white fw-bold">Wildfire</h4>
+        <div class="position-absolute w-100 d-flex justify-content-center" style="left: 0; pointer-events: none;">
+          <h4 class="navbar-text text-white fw-bold m-0" style="pointer-events: auto;">Wildfire</h4>
+        </div>
         <div class="collapse navbar-collapse" id="navbarSupportedContent">
           <div class="d-flex ms-auto align-items-center">
             <!-- Info Button with Bootstrap Tooltip -->
@@ -400,14 +468,19 @@
     </nav>
 
 
-    <div class="last-updated-container">
-      <span class="last-updated-label">Last Updated:</span>
-      <span class="last-updated-date" id="last-updated-date"></span>
-    </div>
-    <div class="button-container" style="text-align: left; margin-bottom: 5px; margin-left:160px;">
-      <button id="compare-button" class="control-button" style="padding: 5px 10px;" title="Toggle Comparison Mode"><i class="fas fa-columns"></i></button>
-      <button id="fullscreen-compare-button" class="control-button" style="padding: 5px 10px;" title="Open Comparison in Fullscreen"><i class="fas fa-expand"></i></button>
-      <button id="fire-markers-toggle" class="control-button" style="padding: 5px 10px;" title="Toggle Fire Markers"><i class="fas fa-fire"></i></button>
+    <div class="controls-row" style="display: flex; justify-content: space-between; align-items: center; padding: 10px; background-color: rgba(0,0,0,0.1); margin-bottom: 5px;">
+      <!-- Left side - Button controls -->
+      <div class="button-container" style="display: flex; gap: 5px;">
+        <button id="compare-button" class="control-button" style="padding: 5px 10px;" title="Toggle Comparison Mode"><i class="fas fa-columns"></i></button>
+        <button id="fullscreen-compare-button" class="control-button" style="padding: 5px 10px;" title="Open Comparison in Fullscreen"><i class="fas fa-expand"></i></button>
+        <button id="fire-markers-toggle" class="control-button" style="padding: 5px 10px;" title="Toggle Fire Markers"><i class="fas fa-fire"></i></button>
+      </div>
+      
+      <!-- Right side - Last updated info -->
+      <div class="last-updated-container" style="margin: 0; float: none;">
+        <span class="last-updated-label">Last Updated:</span>
+        <span class="last-updated-date" id="last-updated-date"></span>
+      </div>
     </div>
     <!-- Sidebar Toggle Button -->
     <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()">
@@ -439,13 +512,6 @@
       </div>
     </div>
     
-    <!-- Opacity Controls -->
-    <div id="opacity-controls" class="opacity-controls-container">
-      <h4>Layer Opacity Controls</h4>
-      <div id="opacity-sliders" class="opacity-sliders">
-        <!-- Sliders will be added dynamically via JavaScript -->
-      </div>
-    </div>
     
     <div id="map-container">
       <div id="map">
